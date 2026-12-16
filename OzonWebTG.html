@@ -1,0 +1,1652 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Сортировщик товаров OZON</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #1a1d23; color: #e8eaed;
+  user-select: none; -webkit-tap-highlight-color: transparent;
+}
+#app {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  height: 100vh;
+  height: 100dvh;
+  height: var(--tg-vh, 100dvh);
+  max-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  overflow: hidden;
+}
+
+/* Header */
+#header { display: flex; gap: 5px; flex: 0 0 auto; align-items: stretch; }
+.stat { flex: 1; background: #1e2229; border-radius: 8px; padding: 2px 6px; text-align: center; }
+.stat .label { display: block; font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat span:last-child { font-size: 15px; font-weight: 700; }
+#money { color: #22c55e; }
+#timer { color: #60a5fa; }
+#timer.low { color: #ef4444; animation: pulse 0.5s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+.exit-btn {
+  flex: 0 0 34px;
+  background: #ef4444;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-family: inherit; padding: 0;
+  transition: background 0.15s, transform 0.1s;
+}
+.exit-btn:hover { background: #dc2626; }
+.exit-btn:active { transform: scale(0.95); }
+
+/* Статус */
+#cart-status {
+  flex: 0 0 auto;
+  text-align: center; padding: 2px 8px; background: #1e2229; border-radius: 8px;
+  font-size: 12px; min-height: 32px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  line-height: 1.25;
+}
+#cart-status .user-line { font-size: 10px; color: #6b7280; margin-bottom: 1px; }
+
+/* === Зона приёмки === */
+#receiving-zone {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  background: #1e2229;
+  border: 1px solid #2a2f38;
+  border-radius: 8px;
+  padding: 3px 5px;
+  min-height: 42px;
+}
+.receiving-label {
+  flex: 0 0 48px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 8px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.3px;
+  line-height: 1.15; text-align: center;
+  font-weight: 700;
+}
+.receiving-label b { color: #9ca3af; font-size: 9px; }
+.receiving-label .spawn-small { color: #4a5262; font-size: 8px; font-weight: 400; }
+#receiving-carts {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+.cart-slot {
+  background: #2a2f38; border: 1px solid #3a404d; border-radius: 6px;
+  padding: 2px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; color: #e8eaed; font-family: inherit; cursor: pointer; transition: all 0.15s;
+  min-width: 0; min-height: 34px; overflow: hidden;
+  user-select: none;
+}
+.cart-slot:hover:not(.empty):not(:disabled) { background: #353c47; border-color: #4a5262; }
+.cart-slot.selected {
+  background: #1e3a5f; border-color: #3b82f6;
+  box-shadow: 0 0 10px rgba(59,130,246,0.35);
+}
+.cart-slot:disabled { opacity: 0.55; cursor: default; }
+.cart-slot.empty {
+  background: #161a20; border: 1px dashed #2a2f38; color: #4a5262; cursor: default;
+}
+.cart-icon { font-size: 14px; line-height: 1; }
+.cart-rows {
+  font-size: 10px; font-weight: 700; font-family: 'Courier New', monospace;
+  color: #9db8d9; line-height: 1.1; white-space: nowrap;
+}
+.cart-count { font-size: 8px; color: #6b7280; line-height: 1; }
+
+/* === Склад === */
+#warehouse {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: #15181d;
+  padding: 2px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.warehouse-row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 28px repeat(5, minmax(0, 1fr)) 6px repeat(5, minmax(0, 1fr));
+  gap: 1px;
+}
+.row-label {
+  font-size: 18px;
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  display: flex; align-items: center;
+  justify-content: center;
+  font-family: 'Courier New', monospace;
+  line-height: 1;
+}
+.cell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #1e3a5f;
+  border: 1px solid #2d4d78;
+  border-radius: 4px; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: #9db8d9; cursor: pointer; transition: all 0.12s;
+  overflow: hidden;
+}
+.cell:hover { background: #254a75; border-color: #3b82f6; }
+.cell.filled { background: #16324d; border-color: #2d4d78; cursor: default; }
+.cell.filled:hover { background: #16324d; border-color: #2d4d78; }
+.cell.correct { background: #2563a8 !important; border-color: #93c5fd !important; animation: pop 0.3s; }
+.cell.wrong { background: #4d1a1a !important; border-color: #ef4444 !important; animation: shake 0.3s; }
+.cell-emoji { font-size: 20px; line-height: 1; }
+.cell-count {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-size: 8px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+  line-height: 1;
+  pointer-events: none;
+}
+@keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+
+.corridor-cell {
+  background: #22262e;
+  border-radius: 2px;
+  box-shadow: 0 -1px 0 0 #22262e, 0 1px 0 0 #22262e;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.corridor-cell.corridor-active {
+  background: #2a3448;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.75);
+}
+
+/* Проход между рядами */
+.aisle {
+  flex: 0 0 10px;
+  margin-left: 29px;
+  background: #22262e; border-radius: 3px;
+  cursor: default; transition: all 0.15s;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; line-height: 1;
+  color: #e8eaed;
+  overflow: hidden;
+}
+.aisle.active { background: #2a3448; border: 1px dashed #3b82f6; }
+.aisle.target-aisle {
+  background: #253659;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.7);
+  border: 1px dashed #60a5fa;
+}
+.aisle.occupied { background: #1a4d2e; border: 1px solid #22c55e; }
+.aisle.correct { background: #1a4d2e !important; border: 1px solid #22c55e !important; }
+.aisle.wrong { background: #4d1a1a !important; border: 1px solid #ef4444 !important; }
+
+/* === Персонаж с тележкой === */
+#player-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+}
+#player-sprite {
+  position: absolute;
+  left: 0; top: 0;
+  transform: translate(-50%, -72%);
+  transition: left 0.14s ease-out, top 0.14s ease-out;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.55));
+}
+#player-sprite.hidden { display: none; }
+.held-box {
+  font-size: 16px;
+  line-height: 1;
+  margin-bottom: -2px;
+  animation: boxBob 0.7s infinite alternate;
+}
+@keyframes boxBob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-3px); }
+}
+.female-hair { display: none; }
+#player-sprite.female .female-hair { display: block; }
+
+/* === Мобильное управление === */
+#mobile-controls {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #1e2229;
+  border: 1px solid #2a2f38;
+  border-radius: 12px;
+  padding: 6px 8px;
+}
+body.touch #mobile-controls { display: flex; }
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+  flex-shrink: 0;
+}
+.dpad-up    { grid-column: 2; grid-row: 1; }
+.dpad-left  { grid-column: 1; grid-row: 2; }
+.dpad-right { grid-column: 3; grid-row: 2; }
+.dpad-down  { grid-column: 2; grid-row: 3; }
+
+.ctrl-btn {
+  background: #2a2f38;
+  border: 1px solid #3a404d;
+  color: #e8eaed;
+  border-radius: 10px;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-family: inherit;
+  padding: 0;
+  cursor: pointer;
+  touch-action: none;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background 0.1s, transform 0.06s;
+}
+.ctrl-btn:active { background: #3b82f6; border-color: #60a5fa; transform: scale(0.94); }
+
+.action-btn {
+  width: 70px;
+  height: 66px;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.15;
+  padding: 0 4px;
+  text-align: center;
+  flex-shrink: 0;
+  white-space: normal;
+  word-break: break-word;
+}
+.action-btn small { display: none; }
+.h-btn { background: #1d4ed8; border-color: #3b82f6; color: #ffffff; }
+.h-btn:active { background: #2563eb; }
+.g-btn { background: #15803d; border-color: #22c55e; color: #ffffff; }
+.g-btn:active { background: #16a34a; }
+
+/* === Нижний док === */
+#bottom-dock {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #1e2229;
+  border: 1px solid #2a2f38;
+  border-radius: 10px;
+  overflow: hidden;
+}
+#target-display {
+  text-align: center;
+  padding: 1px 8px;
+  min-height: 26px;
+  display: flex; align-items: center; justify-content: center;
+  background: #161a20;
+  border-bottom: 1px solid #2a2f38;
+  transition: all 0.2s;
+}
+#target-display.active {
+  background: #11241a;
+  border-bottom-color: #22c55e;
+}
+.target-code {
+  font-size: 17px; font-weight: 700; letter-spacing: 2px;
+  color: #22c55e;
+  font-family: 'Courier New', monospace;
+  text-shadow: 0 0 8px rgba(34, 197, 94, 0.35);
+}
+.target-hint { font-size: 11px; color: #6b7280; }
+
+#product-menu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: #1e2229;
+}
+.product-btn {
+  background: #2a2f38; border: 1px solid #3a404d; border-radius: 8px;
+  padding: 3px 4px; display: flex; flex-direction: column; align-items: center;
+  gap: 1px; cursor: pointer; transition: all 0.15s; color: #e8eaed;
+  font-family: inherit; min-height: 40px;
+}
+.product-btn:hover { background: #353c47; border-color: #4a5262; }
+.product-btn.selected {
+  background: #1e3a5f; border-color: #3b82f6;
+  box-shadow: 0 0 12px rgba(59,130,246,0.3);
+}
+.product-btn.empty { opacity: 0.25; pointer-events: none; }
+.prod-emoji { font-size: 17px; line-height: 1; }
+.prod-name { font-size: 9px; color: #9ca3af; text-align: center; line-height: 1.1; }
+.menu-placeholder {
+  grid-column: 1 / -1; text-align: center; color: #6b7280;
+  font-size: 11px; padding: 10px; background: #1e2229; border-radius: 8px;
+}
+
+/* === Экраны === */
+.screen {
+  position: fixed; inset: 0;
+  background-color: #005bff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 1200' preserveAspectRatio='xMidYMid slice'%3E%3Crect width='1200' height='1200' fill='%23005bff'/%3E%3Cpath d='M0 160 C 240 280 450 60 700 160 C 900 245 1060 150 1200 95 L 1200 0 L 0 0 Z' fill='%233b82ff' opacity='0.55'/%3E%3Cpath d='M0 340 C 280 240 480 430 760 330 C 960 255 1090 330 1200 275 L 1200 350 C 1070 415 930 350 730 425 C 450 530 265 370 0 465 Z' fill='%23ffffff' opacity='0.14'/%3E%3Cpath d='M0 570 C 240 475 440 665 705 550 C 915 455 1055 550 1200 455 L 1200 1200 L 0 1200 Z' fill='%23ff3d6e' opacity='0.78'/%3E%3Cpath d='M0 800 C 215 705 385 895 640 780 C 875 670 1020 810 1200 685 L 1200 1200 L 0 1200 Z' fill='%23f91155'/%3E%3Cpath d='M0 1020 C 295 925 530 1105 825 975 C 1015 895 1120 970 1200 915 L 1200 1200 L 0 1200 Z' fill='%23d60045' opacity='0.92'/%3E%3C/svg%3E");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; z-index: 100;
+  overflow: hidden;
+}
+.screen.hidden { display: none; }
+.modal-card {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 18px; padding: 22px;
+  max-width: 420px; width: 100%; text-align: center;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  max-height: 100%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.logo { font-size: 44px; line-height: 1; }
+.modal-card h1 { font-size: 20px; color: #005bff; line-height: 1.25; }
+.modal-card h2 { font-size: 16px; color: #005bff; }
+
+.hero {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  display: block;
+  margin: 0 auto 2px;
+}
+
+.primary-btn {
+  background: #005bff; color: #ffffff; border: none; border-radius: 10px;
+  padding: 12px 20px; font-size: 15px; font-weight: 600; cursor: pointer;
+  font-family: inherit; transition: background 0.15s;
+}
+.primary-btn:hover { background: #0047cc; }
+.ghost-btn {
+  background: #f9fafb; color: #374151; border: 1px solid #d1d5db;
+  border-radius: 10px; padding: 10px 20px; font-size: 13px;
+  cursor: pointer; font-family: inherit; transition: all 0.15s;
+}
+.ghost-btn:hover { border-color: #9ca3af; color: #111827; background: #f3f4f6; }
+.logout-btn { padding: 8px 12px; font-size: 12px; }
+
+#account-block { display: flex; flex-direction: column; gap: 8px; }
+.profile-row {
+  display: flex; align-items: center; gap: 10px;
+  background: #f3f6fb; border-radius: 10px; padding: 8px 10px;
+  border: 1px solid #dbe4f3;
+}
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: #dbeafe; display: flex; align-items: center; justify-content: center;
+  font-size: 17px; flex-shrink: 0;
+}
+.profile-info { flex: 1; text-align: left; min-width: 0; }
+.profile-name { font-size: 14px; font-weight: 700; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-sub { font-size: 10px; color: #6b7280; }
+
+.gender-toggle { display: flex; gap: 6px; }
+.gender-btn {
+  flex: 1; padding: 8px 10px; border-radius: 8px;
+  background: #f3f6fb; border: 1px solid #d1d5db;
+  color: #4b5563; font-size: 12px; cursor: pointer; font-family: inherit;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  transition: all 0.15s;
+}
+.gender-btn:hover { border-color: #9ca3af; color: #111827; }
+.gender-btn.active {
+  background: #005bff; border-color: #005bff; color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 91, 255, 0.3);
+}
+
+.best-score { font-size: 12px; color: #6b7280; }
+.best-score b { color: #16a34a; }
+
+.howto-card { text-align: left; }
+.howto-card h2 { text-align: center; }
+.instructions { padding-left: 20px; margin: 0; }
+.instructions li { font-size: 13px; color: #374151; margin: 5px 0; line-height: 1.45; }
+.howto-text { font-size: 13px; color: #374151; line-height: 1.6; }
+
+.result-block { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.result-money { font-size: 28px; font-weight: 800; color: #16a34a; }
+.result-row { font-size: 13px; color: #4b5563; }
+.result-row b { color: #111827; }
+.new-record { color: #d97706; font-weight: 700; font-size: 13px; }
+
+.name-input {
+  width: 100%; padding: 11px 14px;
+  background: #ffffff; border: 1px solid #d1d5db; border-radius: 10px;
+  color: #111827; font-size: 15px; font-family: inherit; text-align: center;
+  outline: none; transition: border-color 0.15s;
+}
+.name-input:focus { border-color: #005bff; }
+.name-input::placeholder { color: #9ca3af; }
+.name-input.readonly {
+  color: #4b5563;
+  background: #f3f4f6;
+  cursor: default;
+}
+.tg-note {
+  font-size: 10px; color: #6b7280; text-align: center;
+  margin-top: -4px;
+}
+
+@media (max-height: 640px) {
+  .aisle { flex-basis: 8px; font-size: 8px; }
+  .receiving-zone { min-height: 36px; }
+  .cart-slot { min-height: 30px; }
+  .product-btn { min-height: 36px; }
+  .prod-emoji { font-size: 15px; }
+  .dpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(3, 36px); gap: 3px; }
+  .ctrl-btn { width: 36px; height: 36px; font-size: 16px; }
+  .action-btn { width: 60px; height: 54px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="header">
+    <div class="stat"><span class="label">Заработано</span><span id="money">0 ₽</span></div>
+    <div class="stat"><span class="label">Время</span><span id="timer">120</span></div>
+    <div class="stat"><span class="label">Серия</span><span id="streak">0</span></div>
+    <button class="exit-btn" id="btn-exit" title="Выйти в меню">✕</button>
+  </div>
+  <div id="cart-status"></div>
+
+  <div id="receiving-zone">
+    <div class="receiving-label">
+      Приёмка<br>
+      <b id="receiving-count">0/5</b>
+      <span class="spawn-small">⏱ <span id="spawn-timer">25</span>с</span>
+    </div>
+    <div id="receiving-carts"></div>
+  </div>
+
+  <div id="warehouse"></div>
+
+  <!-- Мобильное управление: «Взять» слева, крестовина по центру, «Положить» справа -->
+  <div id="mobile-controls">
+    <button class="ctrl-btn action-btn h-btn" data-action="take" title="Взять">Взять</button>
+    <div class="dpad">
+      <button class="ctrl-btn dpad-up" data-action="up" title="Вверх">▲</button>
+      <button class="ctrl-btn dpad-left" data-action="left" title="Влево">◀</button>
+      <button class="ctrl-btn dpad-right" data-action="right" title="Вправо">▶</button>
+      <button class="ctrl-btn dpad-down" data-action="down" title="Вниз">▼</button>
+    </div>
+    <button class="ctrl-btn action-btn g-btn" data-action="place" title="Положить">Положить</button>
+  </div>
+
+  <div id="bottom-dock">
+    <div id="target-display"></div>
+    <div id="product-menu"></div>
+  </div>
+
+  <!-- Персонаж с тележкой -->
+  <div id="player-layer">
+    <div id="player-sprite" class="hidden">
+      <div class="held-box" id="held-box" style="display:none;">📦</div>
+      <svg viewBox="0 0 68 56" width="54" height="45" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <ellipse cx="34" cy="52" rx="28" ry="3.5" fill="rgba(0,0,0,0.35)"/>
+        <path d="M39 23 L48 10 L52 9" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="43" y="25" width="13" height="12" rx="1" fill="#f0c48a" stroke="#c98a3c" stroke-width="1.5"/>
+        <rect x="48" y="25" width="3" height="12" fill="#d9a45f"/>
+        <path d="M37 38 L62 38 L58 50 L40 50 Z" fill="#eef2f7" stroke="#64748b" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M44 40 L45 48 M51 40 L51 48" stroke="#cbd5e1" stroke-width="1.5"/>
+        <circle cx="43" cy="51" r="3.5" fill="#1f2937"/>
+        <circle cx="56" cy="51" r="3.5" fill="#1f2937"/>
+        <rect x="14" y="34" width="6" height="15" rx="2" fill="#334155"/>
+        <rect x="22" y="34" width="6" height="15" rx="2" fill="#334155"/>
+        <rect x="13" y="47" width="8" height="3.5" rx="1.7" fill="#0f172a"/>
+        <rect x="21" y="47" width="8" height="3.5" rx="1.7" fill="#0f172a"/>
+        <rect x="19" y="17" width="4" height="4" fill="#f6c9a4"/>
+        <circle cx="21" cy="13" r="7.5" fill="#f6c9a4"/>
+        <path d="M13.5 13 A7.5 7.5 0 0 1 28.5 13 Z" fill="#1f2937"/>
+        <path class="female-hair" d="M13 12 C11 18 12 24 15 25 C16 25 16.5 19 15.5 12 Z" fill="#1f2937"/>
+        <rect x="11" y="21" width="20" height="16" rx="5.5" fill="#005bff"/>
+        <rect x="11" y="27" width="20" height="2.5" fill="#ffffff" opacity="0.35"/>
+        <circle cx="17" cy="32" r="2.2" fill="#ffffff"/>
+        <path d="M29 25 L38 28" stroke="#005bff" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="39" cy="28" r="2.5" fill="#f6c9a4"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- Главное меню -->
+<div id="screen-menu" class="screen">
+  <div class="modal-card">
+    <svg class="hero" viewBox="0 0 360 170" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <ellipse cx="182" cy="155" rx="128" ry="7" fill="#e5eaf3"/>
+      <rect x="8" y="26" width="118" height="102" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>
+      <rect x="10" y="70" width="114" height="4" fill="#94a3b8"/>
+      <rect x="13" y="30" width="34" height="36" rx="4" fill="#eaf1ff" stroke="#b9cdf5" stroke-width="1.5"/>
+      <rect x="50" y="30" width="34" height="36" rx="4" fill="#eaf1ff" stroke="#b9cdf5" stroke-width="1.5"/>
+      <rect x="87" y="30" width="34" height="36" rx="4" fill="#eaf1ff" stroke="#b9cdf5" stroke-width="1.5"/>
+      <g fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" text-anchor="middle">
+        <text x="30" y="52">06</text>
+        <text x="67" y="52">07</text>
+        <text x="104" y="52">08</text>
+      </g>
+      <rect x="13" y="77" width="34" height="36" rx="4" fill="#eaf1ff" stroke="#b9cdf5" stroke-width="1.5"/>
+      <rect x="87" y="77" width="34" height="36" rx="4" fill="#eaf1ff" stroke="#b9cdf5" stroke-width="1.5"/>
+      <g fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" text-anchor="middle">
+        <text x="30" y="99">03</text>
+        <text x="104" y="99">05</text>
+      </g>
+      <rect x="50" y="77" width="34" height="36" rx="4" fill="#dbeafe" stroke="#005bff" stroke-width="2" stroke-dasharray="5 3"/>
+      <text x="67" y="99" fill="#005bff" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="800" text-anchor="middle">04</text>
+      <rect x="37" y="2" width="60" height="18" rx="9" fill="#22c55e"/>
+      <text x="67" y="14.5" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" font-weight="800" text-anchor="middle">МК-07-04</text>
+      <rect x="168" y="112" width="12" height="36" rx="4" fill="#334155"/>
+      <rect x="184" y="112" width="12" height="36" rx="4" fill="#334155"/>
+      <rect x="165" y="146" width="16" height="7" rx="3.5" fill="#0f172a"/>
+      <rect x="183" y="146" width="16" height="7" rx="3.5" fill="#0f172a"/>
+      <rect x="178" y="65" width="8" height="8" fill="#f6c9a4"/>
+      <circle cx="182" cy="56" r="12" fill="#f6c9a4"/>
+      <path d="M170 56 A12 12 0 0 1 194 56 Z" fill="#1f2937"/>
+      <rect x="166" y="72" width="32" height="42" rx="9" fill="#005bff"/>
+      <rect x="166" y="85" width="32" height="5" fill="#ffffff" opacity="0.3"/>
+      <circle cx="175" cy="97" r="4" fill="#ffffff"/>
+      <text x="175" y="99.5" fill="#005bff" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="800" text-anchor="middle">O</text>
+      <path d="M168 82 L146 85 L132 74" fill="none" stroke="#005bff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="130" cy="72" r="5" fill="#f6c9a4"/>
+      <path d="M196 82 L203 94" fill="none" stroke="#005bff" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="203" cy="99" r="4.5" fill="#f6c9a4"/>
+      <rect x="194" y="90" width="20" height="14" rx="2" fill="#0f172a"/>
+      <rect x="197" y="93" width="14" height="8" rx="1" fill="#38bdf8"/>
+      <path d="M258 86 L246 64 L238 61" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="272" y="52" width="30" height="44" rx="2" fill="#f0c48a" stroke="#c98a3c" stroke-width="2"/>
+      <rect x="284" y="52" width="6" height="44" fill="#d9a45f"/>
+      <rect x="304" y="60" width="24" height="38" rx="2" fill="#e7b16b" stroke="#c98a3c" stroke-width="2"/>
+      <rect x="314" y="60" width="4" height="38" fill="#cf9a52"/>
+      <path d="M256 84 L334 84 L324 124 L266 124 Z" fill="#eef2f7" stroke="#64748b" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M274 88 L276 120 M295 88 L295 120 M316 88 L314 120" stroke="#cbd5e1" stroke-width="2" fill="none"/>
+      <rect x="262" y="124" width="66" height="6" rx="3" fill="#64748b"/>
+      <circle cx="274" cy="138" r="7" fill="#1f2937"/>
+      <circle cx="274" cy="138" r="2.5" fill="#94a3b8"/>
+      <circle cx="318" cy="138" r="7" fill="#1f2937"/>
+      <circle cx="318" cy="138" r="2.5" fill="#94a3b8"/>
+    </svg>
+
+    <h1>Сортировщик товаров OZON</h1>
+    <div id="account-block"></div>
+    <button class="primary-btn" id="btn-play">Начать смену</button>
+    <button class="ghost-btn" id="btn-howto">Информация по игре</button>
+    <div id="best-score" class="best-score" hidden></div>
+  </div>
+</div>
+
+<!-- Инструкция -->
+<div id="screen-howto" class="screen hidden">
+  <div class="modal-card howto-card">
+    <h2>Как играть</h2>
+    <ol class="instructions">
+      <li>Выберите тележку на приёмке (A/D или кликом) и возьмите её клавишей <b>K</b></li>
+      <li>Ведите тележку строго по линии центрального коридора (W/S) до нужного прохода — она встанет сама</li>
+      <li>Возьмите товар клавишей <b>K</b> (или кнопкой в меню) — увидите его ячейку, например <b style="color:#005bff">МК-07-04</b></li>
+      <li>Двигайтесь по линии прохода (A/D) к нужному столбцу</li>
+      <li>Нажмите <b>L</b> (или кликните по нужной ячейке) — товар размещён. В одной ячейке может храниться до 10 товаров</li>
+      <li>За каждую обработанную тележку даётся +100 ₽ и +5 секунд. Новые тележки появляются на приёмке каждые 25 секунд</li>
+      <li>На телефоне: кнопка «Взять» слева, крестовина по центру, кнопка «Положить» справа</li>
+    </ol>
+    <h2>Что такое МК</h2>
+    <p class="howto-text">Мобильный контейнер (МК) — это синие прямоугольные клетки, куда сотрудники склада складывают товар, откуда потом курьеры будут увозить их в ПВЗ и непосредственно лично клиентам. Твоя задача — понять принцип работы, ориентироваться и подготавливаться к настоящей смене.</p>
+    <button class="primary-btn" id="btn-howto-back">Понятно</button>
+  </div>
+</div>
+
+<!-- Результат смены -->
+<div id="screen-result" class="screen hidden">
+  <div class="modal-card">
+    <div class="logo">🏁</div>
+    <h1>Смена окончена</h1>
+    <div class="result-block" id="result-block"></div>
+    <button class="primary-btn" id="btn-again">Ещё смену</button>
+    <button class="ghost-btn" id="btn-to-menu">В меню</button>
+  </div>
+</div>
+
+<script>
+const PRODUCT_TYPES = [
+  { name: 'Смартфон', emoji: '📱' },
+  { name: 'Наушники', emoji: '🎧' },
+  { name: 'Футболка', emoji: '👕' },
+  { name: 'Книга', emoji: '📚' },
+  { name: 'Крем', emoji: '🧴' },
+  { name: 'Конструктор', emoji: '🧱' },
+  { name: 'Кроссовки', emoji: '👟' },
+  { name: 'Рюкзак', emoji: '🎒' },
+];
+
+const CELL_CAPACITY = 10;
+const CART_TIME_BONUS = 5;
+const CART_SPAWN_INTERVAL = 25;
+
+const state = {
+  playerName: '',
+  playerGender: 'm',
+  money: 0,
+  timeLeft: 120,
+  streak: 0,
+  activeCart: null,
+  carryingCart: null,
+  receivingCarts: [],
+  selectedCartId: null,
+  selectedProduct: null,
+  phase: 'menu',
+  timerInterval: null,
+  cellState: {},
+  cartsDone: 0,
+  nextCartIn: CART_SPAWN_INTERVAL,
+  nextCartId: 1,
+  draftGender: 'm',
+  playerLevel: 0,
+  playerCol: 5,
+  notice: '',
+  noticeTimer: null,
+  tgUser: null,
+  tgMode: false,
+};
+
+/* === Безопасное хранилище === */
+const memStore = {};
+function lsGet(k) {
+  try {
+    const v = localStorage.getItem(k);
+    if (v !== null) return v;
+  } catch (e) {}
+  try {
+    const m = document.cookie.match(new RegExp('(?:^|; )' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]*)'));
+    if (m) return decodeURIComponent(m[1]);
+  } catch (e) {}
+  return Object.prototype.hasOwnProperty.call(memStore, k) ? memStore[k] : null;
+}
+function lsSet(k, v) {
+  memStore[k] = String(v);
+  try { localStorage.setItem(k, String(v)); } catch (e) {}
+  try { document.cookie = k + '=' + encodeURIComponent(String(v)) + '; path=/; max-age=31536000'; } catch (e) {}
+}
+function lsDel(k) {
+  delete memStore[k];
+  try { localStorage.removeItem(k); } catch (e) {}
+  try { document.cookie = k + '=; path=/; max-age=0'; } catch (e) {}
+}
+
+/* === Telegram Mini App === */
+function updateTgViewport() {
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && tg.viewportStableHeight) {
+      document.documentElement.style.setProperty('--tg-vh', tg.viewportStableHeight + 'px');
+    }
+  } catch (e) {}
+}
+
+function initTelegram() {
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    if (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) {
+      state.tgUser = tg.initDataUnsafe.user;
+      state.tgMode = true;
+    }
+    try { tg.ready(); } catch (e) {}
+    try { tg.expand(); } catch (e) {}
+    try { tg.setHeaderColor('#1a1d23'); } catch (e) {}
+    try { tg.setBackgroundColor('#1a1d23'); } catch (e) {}
+    try {
+      if (typeof tg.onEvent === 'function') {
+        tg.onEvent('viewportChanged', updateTgViewport);
+      }
+    } catch (e) {}
+    updateTgViewport();
+  } catch (e) {}
+}
+
+function getTelegramName() {
+  const u = state.tgUser;
+  if (!u) return '';
+  let n = '';
+  if (u.first_name) {
+    n = u.last_name ? `${u.first_name} ${u.last_name}` : u.first_name;
+  } else if (u.username) {
+    n = u.username;
+  }
+  return (n || 'Сотрудник').slice(0, 20);
+}
+
+/* === Профиль (с раздельным хранением для Telegram-пользователей) === */
+function getPrefix() {
+  if (state.tgMode && state.tgUser) return 'sorter_tg_' + state.tgUser.id + '_';
+  return 'sorter_';
+}
+function storeGet(base) { return lsGet(getPrefix() + base); }
+function storeSet(base, v) { lsSet(getPrefix() + base, v); }
+function storeDel(base) { lsDel(getPrefix() + base); }
+
+function isLoggedIn() {
+  if (state.tgMode) return !!storeGet('gender');
+  return !!storeGet('name') && !!storeGet('gender');
+}
+function getProfileName() {
+  if (state.tgMode) return getTelegramName();
+  return storeGet('name') || '';
+}
+function getGender() {
+  const g = storeGet('gender');
+  return g === 'f' ? 'f' : 'm';
+}
+function setProfile(name, gender) {
+  if (state.tgMode) {
+    storeSet('name', getTelegramName());
+  } else {
+    storeSet('name', name);
+  }
+  storeSet('gender', gender === 'f' ? 'f' : 'm');
+}
+function clearProfile() {
+  storeDel('name');
+  storeDel('gender');
+}
+function getBest() { return parseInt(storeGet('best') || '0', 10) || 0; }
+function setBest(v) { storeSet('best', v); }
+
+function getRoleTitle(gender) { return gender === 'f' ? 'Сотрудница' : 'Сотрудник'; }
+function getAvatar(gender) { return gender === 'f' ? '👩' : '👨'; }
+function getFullTitle(name, gender) {
+  const role = getRoleTitle(gender);
+  return name ? `${role} ${name}` : role;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  if (id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hidden');
+  }
+  const sprite = document.getElementById('player-sprite');
+  if (sprite) sprite.classList.toggle('hidden', !!id);
+}
+
+let audioCtx = null;
+function playSound(type) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    if (type === 'success') {
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(1320, now + 0.1);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.15);
+    } else if (type === 'error') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.2);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now); osc.stop(now + 0.25);
+    } else if (type === 'complete') {
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.1);
+      osc.frequency.setValueAtTime(1100, now + 0.2);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      osc.start(now); osc.stop(now + 0.4);
+    } else if (type === 'pick') {
+      osc.frequency.setValueAtTime(560, now);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.07);
+      gain.gain.setValueAtTime(0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now); osc.stop(now + 0.09);
+    }
+  } catch (e) {}
+}
+
+function makeCell(row, cell) {
+  const c = document.createElement('div');
+  c.className = 'cell';
+  c.dataset.row = row;
+  c.dataset.cell = cell;
+  c.textContent = String(cell).padStart(2, '0');
+  c.addEventListener('click', () => onCellClick(row, cell));
+  return c;
+}
+
+function buildWarehouse() {
+  const wh = document.getElementById('warehouse');
+  wh.innerHTML = '';
+  for (let row = 1; row <= 10; row++) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'warehouse-row';
+
+    const label = document.createElement('div');
+    label.className = 'row-label';
+    label.textContent = String(row).padStart(2, '0');
+    rowEl.appendChild(label);
+
+    for (let cell = 1; cell <= 5; cell++) rowEl.appendChild(makeCell(row, cell));
+
+    const corridor = document.createElement('div');
+    corridor.className = 'corridor-cell';
+    rowEl.appendChild(corridor);
+
+    for (let cell = 6; cell <= 10; cell++) rowEl.appendChild(makeCell(row, cell));
+
+    wh.appendChild(rowEl);
+
+    if (row < 10) {
+      const aisle = document.createElement('div');
+      aisle.className = 'aisle';
+      aisle.dataset.aisle = row;
+      wh.appendChild(aisle);
+    }
+  }
+}
+
+function renderCells() {
+  document.querySelectorAll('.cell').forEach(c => {
+    const row = parseInt(c.dataset.row);
+    const cell = parseInt(c.dataset.cell);
+    const key = `${row}-${cell}`;
+    const items = state.cellState[key];
+    if (items && items.length > 0) {
+      c.classList.add('filled');
+      const last = items[items.length - 1];
+      let html = `<span class="cell-emoji">${last.emoji}</span>`;
+      if (items.length > 1) html += `<span class="cell-count">${items.length}</span>`;
+      c.innerHTML = html;
+    } else {
+      c.classList.remove('filled');
+      c.textContent = String(cell).padStart(2, '0');
+    }
+  });
+}
+
+/* === Генерация тележек с учётом вместимости ячеек === */
+function getCellReservedCount(row, cell) {
+  const key = `${row}-${cell}`;
+  let count = (state.cellState[key] || []).length;
+  const carts = [...state.receivingCarts];
+  if (state.carryingCart) carts.push(state.carryingCart);
+  if (state.activeCart) carts.push(state.activeCart);
+  for (const cart of carts) {
+    for (const p of cart.products) {
+      if (!p.placed && p.row === row && p.cell === cell) count++;
+    }
+  }
+  return count;
+}
+
+function createCart() {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const startRow = Math.floor(Math.random() * 9) + 1;
+    const rows = [startRow, startRow + 1];
+    const desired = 4 + Math.floor(Math.random() * 5);
+    const products = [];
+    const localCounts = {};
+    let tries = 0;
+
+    while (products.length < desired && tries < 160) {
+      tries++;
+      const row = rows[Math.floor(Math.random() * 2)];
+      const cell = Math.floor(Math.random() * 10) + 1;
+      const key = `${row}-${cell}`;
+      const localCount = localCounts[key] || 0;
+      if (getCellReservedCount(row, cell) + localCount >= CELL_CAPACITY) continue;
+      localCounts[key] = localCount + 1;
+
+      const type = PRODUCT_TYPES[Math.floor(Math.random() * PRODUCT_TYPES.length)];
+      products.push({ name: type.name, emoji: type.emoji, row, cell, placed: false });
+    }
+
+    if (products.length >= 4) {
+      return {
+        id: state.nextCartId++,
+        rows,
+        aisle: startRow,
+        products,
+      };
+    }
+  }
+  return null;
+}
+
+function spawnCartToReceiving() {
+  if (state.receivingCarts.length >= 5) return false;
+  const cart = createCart();
+  if (!cart) return false;
+  state.receivingCarts.push(cart);
+  return true;
+}
+
+function renderReceivingZone() {
+  const el = document.getElementById('receiving-carts');
+  if (!el) return;
+  el.innerHTML = '';
+
+  for (let i = 0; i < 5; i++) {
+    const cart = state.receivingCarts[i];
+    if (cart) {
+      const btn = document.createElement('button');
+      btn.className = 'cart-slot';
+      if (cart.id === state.selectedCartId) btn.classList.add('selected');
+      if (state.phase !== 'idle') btn.disabled = true;
+      btn.dataset.cartId = cart.id;
+      btn.innerHTML = `
+        <span class="cart-icon">🛒</span>
+        <span class="cart-rows">${String(cart.rows[0]).padStart(2,'0')}-${String(cart.rows[1]).padStart(2,'0')}</span>
+        <span class="cart-count">${cart.products.length} тов.</span>
+      `;
+      btn.addEventListener('click', () => onCartSlotClick(cart.id));
+      el.appendChild(btn);
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'cart-slot empty';
+      empty.innerHTML = `<span class="cart-icon">—</span><span class="cart-rows">пусто</span>`;
+      el.appendChild(empty);
+    }
+  }
+}
+
+function onCartSlotClick(cartId) {
+  if (state.phase !== 'idle') return;
+  state.selectedCartId = cartId;
+  state.playerLevel = 0;
+  playSound('pick');
+  updateUI();
+}
+
+/* === Взятие тележки / парковка === */
+function doTake() {
+  if (state.phase === 'idle') {
+    if (state.receivingCarts.length === 0) {
+      playSound('error');
+      return;
+    }
+    let cart = state.receivingCarts.find(c => c.id === state.selectedCartId);
+    if (!cart) cart = state.receivingCarts[0];
+    const idx = state.receivingCarts.indexOf(cart);
+    if (idx !== -1) state.receivingCarts.splice(idx, 1);
+
+    state.carryingCart = cart;
+    state.selectedCartId = null;
+    state.phase = 'carrying';
+    state.playerLevel = 0;
+    state.playerCol = 5;
+    playSound('pick');
+    updateUI();
+    return;
+  }
+
+  if (state.phase === 'sorting' && state.activeCart) {
+    const unplaced = state.activeCart.products.filter(p => !p.placed);
+    if (unplaced.length === 0) return;
+    if (!state.selectedProduct) {
+      state.selectedProduct = unplaced[0];
+    } else {
+      const idx = unplaced.indexOf(state.selectedProduct);
+      if (idx === -1) state.selectedProduct = unplaced[0];
+      else state.selectedProduct = unplaced[(idx + 1) % unplaced.length];
+    }
+    playSound('pick');
+    updateUI();
+  }
+}
+
+function parkCarriedCart() {
+  if (!state.carryingCart) return;
+  const cart = state.carryingCart;
+  state.activeCart = cart;
+  state.carryingCart = null;
+  state.selectedCartId = null;
+  state.selectedProduct = null;
+  state.phase = 'sorting';
+  state.playerLevel = cart.aisle;
+  state.playerCol = 5;
+  state.money += 10;
+  playSound('success');
+
+  const aisleEl = document.querySelector(`.aisle[data-aisle="${cart.aisle}"]`);
+  if (aisleEl) {
+    aisleEl.classList.add('correct');
+    setTimeout(() => {
+      aisleEl.classList.remove('correct');
+      updateUI();
+    }, 400);
+  }
+  updateUI();
+}
+
+/* === Движение строго по линиям === */
+function doMoveLeft() {
+  if (state.phase === 'idle') {
+    if (state.receivingCarts.length === 0) return;
+    const list = state.receivingCarts;
+    let idx = list.findIndex(c => c.id === state.selectedCartId);
+    if (idx === -1) idx = list.length - 1;
+    else idx = (idx - 1 + list.length) % list.length;
+    state.selectedCartId = list[idx].id;
+    state.playerLevel = 0;
+    updateUI();
+  } else if (state.phase === 'sorting') {
+    if (state.playerCol > 1) { state.playerCol--; updateUI(); }
+  }
+}
+
+function doMoveRight() {
+  if (state.phase === 'idle') {
+    if (state.receivingCarts.length === 0) return;
+    const list = state.receivingCarts;
+    let idx = list.findIndex(c => c.id === state.selectedCartId);
+    if (idx === -1) idx = 0;
+    else idx = (idx + 1) % list.length;
+    state.selectedCartId = list[idx].id;
+    state.playerLevel = 0;
+    updateUI();
+  } else if (state.phase === 'sorting') {
+    if (state.playerCol < 10) { state.playerCol++; updateUI(); }
+  }
+}
+
+function doMoveUp() {
+  if (state.phase !== 'carrying') return;
+  if (state.playerLevel > 0) {
+    state.playerLevel--;
+    updateUI();
+  }
+}
+
+function doMoveDown() {
+  if (state.phase !== 'carrying') return;
+  if (state.playerLevel < 9) {
+    state.playerLevel++;
+    if (state.carryingCart && state.playerLevel === state.carryingCart.aisle) {
+      parkCarriedCart();
+      return;
+    }
+    updateUI();
+  }
+}
+
+/* === Товары === */
+function onProductClick(product) {
+  if (state.phase !== 'sorting' || !state.activeCart) return;
+  state.selectedProduct = (state.selectedProduct === product) ? null : product;
+  updateUI();
+}
+
+function doPlace() {
+  if (state.phase !== 'sorting' || !state.activeCart) return;
+  if (!state.selectedProduct) {
+    playSound('error');
+    return;
+  }
+  const p = state.selectedProduct;
+  if (state.playerCol !== p.cell) {
+    playSound('error');
+    updateUI();
+    return;
+  }
+  placeSelectedProduct(p.row, p.cell);
+}
+
+function placeSelectedProduct(row, cell) {
+  if (state.phase !== 'sorting' || !state.activeCart) return;
+  if (!state.selectedProduct) return;
+
+  const p = state.selectedProduct;
+  if (state.playerCol !== p.cell) {
+    playSound('error');
+    updateUI();
+    return;
+  }
+
+  const key = `${row}-${cell}`;
+  const cellEl = document.querySelector(`.cell[data-row="${row}"][data-cell="${cell}"]`);
+  if (!cellEl) return;
+
+  if (p.row === row && p.cell === cell) {
+    const items = state.cellState[key] || (state.cellState[key] = []);
+    if (items.length >= CELL_CAPACITY) {
+      playSound('error');
+      updateUI();
+      return;
+    }
+
+    cellEl.classList.add('correct');
+    items.push(p);
+    p.placed = true;
+
+    const reward = 15 + state.streak * 5;
+    state.money += reward;
+    state.streak++;
+    playSound('success');
+    state.selectedProduct = null;
+    setTimeout(() => cellEl.classList.remove('correct'), 500);
+
+    if (state.activeCart.products.every(x => x.placed)) {
+      state.money += 100;
+      state.cartsDone++;
+      state.timeLeft += CART_TIME_BONUS;
+      state.notice = `✅ Тележка обработана: +100 ₽ и +${CART_TIME_BONUS} сек`;
+      clearTimeout(state.noticeTimer);
+      state.noticeTimer = setTimeout(() => {
+        state.notice = '';
+        updateUI();
+      }, 2400);
+
+      playSound('complete');
+      state.activeCart = null;
+      state.phase = 'idle';
+      state.selectedCartId = null;
+      state.playerLevel = 0;
+      state.playerCol = 5;
+      updateUI();
+    } else {
+      updateUI();
+    }
+  } else {
+    cellEl.classList.add('wrong');
+    state.streak = 0;
+    state.timeLeft = Math.max(0, state.timeLeft - 3);
+    playSound('error');
+    setTimeout(() => cellEl.classList.remove('wrong'), 400);
+    updateUI();
+  }
+}
+
+function onCellClick(row, cell) {
+  if (state.phase !== 'sorting' || !state.activeCart) return;
+  if (!state.selectedProduct) return;
+  placeSelectedProduct(row, cell);
+}
+
+function getMenuProducts() {
+  if (!state.activeCart) return [];
+  return state.activeCart.products.filter(p => !p.placed).slice(0, 4);
+}
+
+/* === Позиционирование персонажа строго по линиям === */
+function positionPlayer() {
+  const sprite = document.getElementById('player-sprite');
+  if (!sprite) return;
+  if (state.phase === 'menu' || state.phase === 'gameover') {
+    sprite.classList.add('hidden');
+    return;
+  }
+  sprite.classList.remove('hidden');
+
+  const app = document.getElementById('app');
+  const appRect = app.getBoundingClientRect();
+  let x = 0, y = 0;
+
+  if (state.phase === 'idle') {
+    const rz = document.getElementById('receiving-zone');
+    const rzRect = rz.getBoundingClientRect();
+    y = rzRect.top + rzRect.height / 2 + 4;
+    let targetEl = null;
+    if (state.selectedCartId) {
+      targetEl = document.querySelector(`.cart-slot[data-cart-id="${state.selectedCartId}"]`);
+    }
+    if (!targetEl) targetEl = document.getElementById('receiving-carts');
+    const r = targetEl.getBoundingClientRect();
+    x = r.left + r.width / 2;
+  } else if (state.phase === 'carrying') {
+    const corridor = document.querySelector('.corridor-cell');
+    if (!corridor) return;
+    const cr = corridor.getBoundingClientRect();
+    x = cr.left + cr.width / 2;
+    if (state.playerLevel === 0) {
+      const rz = document.getElementById('receiving-zone');
+      const rzRect = rz.getBoundingClientRect();
+      y = rzRect.top + rzRect.height / 2 + 4;
+    } else {
+      const aisleEl = document.querySelector(`.aisle[data-aisle="${state.playerLevel}"]`);
+      if (!aisleEl) return;
+      const ar = aisleEl.getBoundingClientRect();
+      y = ar.top + ar.height / 2 + 6;
+    }
+  } else if (state.phase === 'sorting' && state.activeCart) {
+    const aisleRow = state.activeCart.aisle;
+    const aisleEl = document.querySelector(`.aisle[data-aisle="${aisleRow}"]`);
+    const cellEl = document.querySelector(`.cell[data-row="${aisleRow}"][data-cell="${state.playerCol}"]`);
+    if (!aisleEl || !cellEl) return;
+    const ar = aisleEl.getBoundingClientRect();
+    const cr = cellEl.getBoundingClientRect();
+    y = ar.top + ar.height / 2 + 6;
+    x = cr.left + cr.width / 2;
+  }
+
+  sprite.style.left = (x - appRect.left) + 'px';
+  sprite.style.top = (y - appRect.top) + 'px';
+}
+
+function updateUI() {
+  document.getElementById('money').textContent = state.money.toLocaleString('ru-RU') + ' ₽';
+  const tEl = document.getElementById('timer');
+  tEl.textContent = state.timeLeft;
+  tEl.classList.toggle('low', state.timeLeft <= 20);
+  document.getElementById('streak').textContent = state.streak;
+
+  const cs = document.getElementById('cart-status');
+  const fullTitle = getFullTitle(state.playerName, state.playerGender);
+  const userLine = fullTitle
+    ? `<div class="user-line">${getAvatar(state.playerGender)} ${escapeHtml(fullTitle)}</div>` : '';
+  let statusHtml = userLine;
+
+  if (state.notice) {
+    statusHtml += `<div style="color:#4ade80;font-weight:700;font-size:12px;">${escapeHtml(state.notice)}</div>`;
+  } else if (state.phase === 'idle') {
+    const selected = state.receivingCarts.find(c => c.id === state.selectedCartId);
+    if (state.receivingCarts.length === 0) {
+      statusHtml += `⏳ Тележек нет<br><small>Ожидайте поступление (${state.nextCartIn} с)</small>`;
+    } else if (selected) {
+      statusHtml += `🚚 Тележка для рядов <b>${String(selected.rows[0]).padStart(2,'0')}-${String(selected.rows[1]).padStart(2,'0')}</b><br><small>K — взять · A/D — выбрать</small>`;
+    } else {
+      statusHtml += `🚚 Выберите тележку на приёмке<br><small>A/D — выбрать · K — взять</small>`;
+    }
+  } else if (state.phase === 'carrying' && state.carryingCart) {
+    statusHtml += `🛒 Везёте тележку к проходу <b>${String(state.carryingCart.aisle).padStart(2,'0')}</b><br><small>W/S — двигаться по линии</small>`;
+  } else if (state.phase === 'sorting' && state.activeCart) {
+    const rem = state.activeCart.products.filter(p => !p.placed).length;
+    if (state.selectedProduct) {
+      const p = state.selectedProduct;
+      if (state.playerCol === p.cell) {
+        statusHtml += `🎯 Напротив ячейки <b>МК-${String(p.row).padStart(2,'0')}-${String(p.cell).padStart(2,'0')}</b><br><small>L — положить товар</small>`;
+      } else {
+        statusHtml += `🚶 Столбец цели: <b>${String(p.cell).padStart(2,'0')}</b><br><small>A/D — двигаться по линии</small>`;
+      }
+    } else {
+      statusHtml += `📦 Тележка в проходе ${String(state.activeCart.aisle).padStart(2,'0')}<br><small>Осталось: ${rem} · K — взять товар</small>`;
+    }
+  } else {
+    statusHtml += `🚚 Выберите тележку на приёмке`;
+  }
+  cs.innerHTML = statusHtml;
+
+  const td = document.getElementById('target-display');
+  if (state.selectedProduct) {
+    const p = state.selectedProduct;
+    td.classList.add('active');
+    td.innerHTML = `<span class="target-code">МК-${String(p.row).padStart(2,'0')}-${String(p.cell).padStart(2,'0')}</span>`;
+  } else {
+    td.classList.remove('active');
+    let hint = 'K — взять товар';
+    if (state.phase === 'idle') hint = 'K — взять тележку';
+    if (state.phase === 'carrying') hint = 'W/S — ведите тележку по линии';
+    if (state.phase === 'sorting') hint = 'K — взять товар · L — положить';
+    td.innerHTML = `<span class="target-hint">${hint}</span>`;
+  }
+
+  const menu = document.getElementById('product-menu');
+  menu.innerHTML = '';
+  if (state.phase !== 'sorting' || !state.activeCart) {
+    let ph = 'Возьмите тележку на приёмке (K) и ведите по линии (W/S)';
+    if (state.phase === 'carrying') ph = 'Ведите тележку по линии (W/S) к нужному проходу';
+    if (state.phase === 'idle' && state.receivingCarts.length === 0) ph = 'Ожидайте поступление тележек...';
+    menu.innerHTML = `<div class="menu-placeholder">${ph}</div>`;
+  } else {
+    const products = getMenuProducts();
+    for (let i = 0; i < 4; i++) {
+      const p = products[i];
+      if (p) {
+        const btn = document.createElement('button');
+        btn.className = 'product-btn';
+        if (state.selectedProduct === p) btn.classList.add('selected');
+        btn.innerHTML = `<span class="prod-emoji">${p.emoji}</span><span class="prod-name">${p.name}</span>`;
+        btn.addEventListener('click', () => onProductClick(p));
+        menu.appendChild(btn);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'product-btn empty';
+        menu.appendChild(empty);
+      }
+    }
+  }
+
+  renderReceivingZone();
+
+  const spawnTimer = document.getElementById('spawn-timer');
+  if (spawnTimer) spawnTimer.textContent = state.nextCartIn;
+  const countEl = document.getElementById('receiving-count');
+  if (countEl) countEl.textContent = `${state.receivingCarts.length}/5`;
+
+  /* Проходы */
+  document.querySelectorAll('.aisle').forEach(a => {
+    const row = parseInt(a.dataset.aisle, 10);
+    let occupied = false;
+    let target = false;
+    if (state.phase === 'sorting' && state.activeCart && state.activeCart.aisle === row) occupied = true;
+    if (state.phase === 'carrying' && state.carryingCart && state.carryingCart.aisle === row) target = true;
+    if (state.phase === 'idle' && state.selectedCartId) {
+      const sel = state.receivingCarts.find(c => c.id === state.selectedCartId);
+      if (sel && sel.aisle === row) target = true;
+    }
+    a.classList.toggle('occupied', occupied);
+    a.textContent = occupied ? '🛒' : '';
+    a.classList.toggle('target-aisle', target);
+    a.classList.toggle('active', state.phase === 'idle' && state.selectedCartId !== null);
+  });
+
+  /* Центральный коридор */
+  document.querySelectorAll('.corridor-cell').forEach(c => {
+    c.classList.toggle('corridor-active', state.phase === 'carrying');
+  });
+
+  /* Персонаж */
+  const sprite = document.getElementById('player-sprite');
+  if (sprite) sprite.classList.toggle('female', state.playerGender === 'f');
+  const held = document.getElementById('held-box');
+  if (held) held.style.display = state.selectedProduct ? 'block' : 'none';
+
+  renderCells();
+  requestAnimationFrame(positionPlayer);
+}
+
+function startGame() {
+  state.playerName = getProfileName() || 'Сотрудник';
+  state.playerGender = getGender();
+  state.money = 0;
+  state.timeLeft = 120;
+  state.streak = 0;
+  state.activeCart = null;
+  state.carryingCart = null;
+  state.receivingCarts = [];
+  state.selectedCartId = null;
+  state.selectedProduct = null;
+  state.phase = 'idle';
+  state.cellState = {};
+  state.cartsDone = 0;
+  state.nextCartIn = CART_SPAWN_INTERVAL;
+  state.nextCartId = 1;
+  state.playerLevel = 0;
+  state.playerCol = 5;
+  state.notice = '';
+  clearTimeout(state.noticeTimer);
+
+  showScreen(null);
+  for (let i = 0; i < 5; i++) spawnCartToReceiving();
+  updateUI();
+
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    state.timeLeft--;
+    state.nextCartIn--;
+    if (state.nextCartIn <= 0) {
+      state.nextCartIn = CART_SPAWN_INTERVAL;
+      spawnCartToReceiving();
+    }
+    if (state.timeLeft <= 0) {
+      state.timeLeft = 0;
+      gameOver();
+    }
+    updateUI();
+  }, 1000);
+}
+
+function gameOver() {
+  clearInterval(state.timerInterval);
+  state.phase = 'gameover';
+  playSound('error');
+
+  const prevBest = getBest();
+  const isRecord = state.money > prevBest;
+  if (isRecord) setBest(state.money);
+  const best = getBest();
+
+  const fullTitle = getFullTitle(state.playerName, state.playerGender);
+  const block = document.getElementById('result-block');
+  block.innerHTML = `
+    <div class="result-row">${escapeHtml(fullTitle)}</div>
+    <div class="result-money">${state.money.toLocaleString('ru-RU')} ₽</div>
+    <div class="result-row">Тележек обработано: <b>${state.cartsDone}</b></div>
+    ${isRecord
+      ? '<div class="new-record">🏆 Новый рекорд!</div>'
+      : `<div class="result-row">Лучший результат: <b>${best.toLocaleString('ru-RU')} ₽</b></div>`}
+  `;
+  showScreen('screen-result');
+}
+
+/* === Меню и аккаунт === */
+function updateMenuBest() {
+  const el = document.getElementById('best-score');
+  if (!el) return;
+  const best = getBest();
+  if (best > 0) {
+    el.hidden = false;
+    el.innerHTML = `Лучшая смена: <b>${best.toLocaleString('ru-RU')} ₽</b>`;
+  } else {
+    el.hidden = true;
+  }
+}
+
+function buildGenderToggleHtml(activeGender, idPrefix) {
+  return `
+    <div class="gender-toggle">
+      <button type="button" class="gender-btn ${activeGender === 'm' ? 'active' : ''}" data-gender="m" id="${idPrefix}-m">👨 Мужской</button>
+      <button type="button" class="gender-btn ${activeGender === 'f' ? 'active' : ''}" data-gender="f" id="${idPrefix}-f">👩 Женский</button>
+    </div>
+  `;
+}
+
+function renderAccountBlock() {
+  const block = document.getElementById('account-block');
+  if (!block) return;
+  const playBtn = document.getElementById('btn-play');
+  const logged = isLoggedIn();
+
+  if (logged) {
+    const name = getProfileName();
+    const gender = getGender();
+    const fullTitle = getFullTitle(name, gender);
+    if (playBtn) playBtn.textContent = 'Начать смену';
+
+    block.innerHTML = `
+      <div class="profile-row">
+        <div class="avatar">${getAvatar(gender)}</div>
+        <div class="profile-info">
+          <div class="profile-name">${escapeHtml(fullTitle)}</div>
+          <div class="profile-sub">${state.tgMode ? 'Профиль Telegram' : 'Аккаунт сохранён'}</div>
+        </div>
+      </div>
+      <button type="button" class="ghost-btn logout-btn" id="btn-logout" style="width:100%">Выйти из аккаунта</button>
+    `;
+
+    const btnLogout = block.querySelector('#btn-logout');
+    if (btnLogout) {
+      btnLogout.onclick = () => {
+        clearProfile();
+        state.draftGender = 'm';
+        renderAccountBlock();
+        updateMenuBest();
+      };
+    }
+  } else {
+    if (playBtn) playBtn.textContent = 'Войти и начать смену';
+    const tgName = state.tgMode ? getTelegramName() : '';
+
+    const nameField = state.tgMode
+      ? `<input type="text" id="name-input" class="name-input readonly" value="${escapeHtml(tgName)}" readonly maxlength="20" autocomplete="off">
+         <div class="tg-note">Имя взято из вашего профиля Telegram</div>`
+      : `<input type="text" id="name-input" class="name-input" placeholder="Введите ваше имя" maxlength="20" autocomplete="off">`;
+
+    block.innerHTML = `
+      ${nameField}
+      ${buildGenderToggleHtml(state.draftGender, 'login-gender')}
+    `;
+    const inp = block.querySelector('#name-input');
+    if (inp && !state.tgMode) {
+      inp.addEventListener('input', () => { inp.style.borderColor = '#d1d5db'; });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.getElementById('btn-play').click();
+      });
+    }
+    block.querySelectorAll('.gender-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.draftGender = btn.dataset.gender;
+        block.querySelectorAll('.gender-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.gender === state.draftGender);
+        });
+      };
+    });
+  }
+  updateMenuBest();
+}
+
+function showMenu() {
+  clearInterval(state.timerInterval);
+  state.phase = 'menu';
+  try {
+    renderAccountBlock();
+  } catch (e) {
+    console.error('renderAccountBlock error:', e);
+  }
+  showScreen('screen-menu');
+}
+
+function returnToMenu() {
+  clearInterval(state.timerInterval);
+  state.phase = 'menu';
+  showMenu();
+}
+
+/* === Клавиатура: WASD + K + L === */
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (state.phase !== 'idle' && state.phase !== 'carrying' && state.phase !== 'sorting') return;
+
+  const code = e.code;
+  const handled = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyK', 'KeyL'].includes(code);
+  if (!handled) return;
+  e.preventDefault();
+  if (e.repeat) return;
+
+  if (code === 'KeyW') doMoveUp();
+  else if (code === 'KeyS') doMoveDown();
+  else if (code === 'KeyA') doMoveLeft();
+  else if (code === 'KeyD') doMoveRight();
+  else if (code === 'KeyK') doTake();
+  else if (code === 'KeyL') doPlace();
+});
+
+/* === Мобильные кнопки === */
+function initTouchUI() {
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if (isTouch) document.body.classList.add('touch');
+
+  document.querySelectorAll('#mobile-controls [data-action]').forEach(btn => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const a = btn.dataset.action;
+      if (a === 'up') doMoveUp();
+      else if (a === 'down') doMoveDown();
+      else if (a === 'left') doMoveLeft();
+      else if (a === 'right') doMoveRight();
+      else if (a === 'take') doTake();
+      else if (a === 'place') doPlace();
+    });
+  });
+}
+
+window.addEventListener('resize', () => {
+  requestAnimationFrame(positionPlayer);
+});
+
+/* === Кнопки меню === */
+document.getElementById('btn-play').onclick = () => {
+  if (!isLoggedIn()) {
+    if (state.tgMode) {
+      const tgName = getTelegramName() || 'Сотрудник';
+      setProfile(tgName, state.draftGender || 'm');
+    } else {
+      const inp = document.getElementById('name-input');
+      const v = inp ? inp.value.trim() : '';
+      if (!v) {
+        if (inp) {
+          inp.style.borderColor = '#ef4444';
+          inp.placeholder = 'Введите имя, чтобы продолжить';
+          inp.focus();
+        }
+        return;
+      }
+      setProfile(v, state.draftGender || 'm');
+    }
+  }
+  startGame();
+};
+
+document.getElementById('btn-howto').onclick = () => showScreen('screen-howto');
+document.getElementById('btn-howto-back').onclick = () => showScreen('screen-menu');
+document.getElementById('btn-again').onclick = () => startGame();
+document.getElementById('btn-to-menu').onclick = () => showMenu();
+document.getElementById('btn-exit').onclick = () => returnToMenu();
+
+buildWarehouse();
+initTelegram();
+initTouchUI();
+state.draftGender = 'm';
+updateUI();
+showMenu();
+</script>
+</body>
+</html>
